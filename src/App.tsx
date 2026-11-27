@@ -36,7 +36,39 @@ function RoomPage() {
   const {id=""}=useParams(); const nav=useNavigate(); const [session]=useState(readSession()); const [room,setRoom]=useState<Room|null>(null); const [players,setPlayers]=useState<Player[]>([]); const [challenge,setChallenge]=useState<Challenge|null>(null); const [error,setError]=useState(""); const [busy,setBusy]=useState(false); const [duration,setDuration]=useState(90); const [connected,setConnected]=useState(false);
   const me=players.find(p=>p.user_id===session?.userId); const isHost=Boolean(me?.is_host);
   const refresh=useCallback(async()=>{try{const [r,p]=await Promise.all([game.getRoom(id),game.getPlayers(id)]);setRoom(r);setPlayers(p);setDuration(r.round_duration);if(r.challenge_id)setChallenge(await game.getChallenge(r.challenge_id));setError("");}catch(e:any){setError(e.message||"Could not load room.");}},[id]);
-  useEffect(()=>{if(!session || session.roomId!==id){setError("This browser does not have a player session for this room. Join using the room code.");return;} refresh(); if(!supabase)return; const channel=supabase.channel(`room-updates:${id}`).on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${id}`},refresh).on("postgres_changes",{event:"*",schema:"public",table:"room_players",filter:`room_id=eq.${id}`},refresh).subscribe(s=>setConnected(s==="SUBSCRIBED")); const timer=setInterval(refresh,2500); return()=>{clearInterval(timer);supabase.removeChannel(channel);};},[id,session,refresh]);
+useEffect(() => {
+  if (!session || session.roomId !== id) {
+    setError("This browser does not have a player session for this room. Join using the room code.");
+    return;
+  }
+
+  refresh();
+
+  if (!supabase) return;
+
+  const client = supabase;
+
+  const channel = client
+    .channel(`room-updates:${id}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "rooms", filter: `id=eq.${id}` },
+      refresh
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "room_players", filter: `room_id=eq.${id}` },
+      refresh
+    )
+    .subscribe(s => setConnected(s === "SUBSCRIBED"));
+
+  const timer = setInterval(refresh, 2500);
+
+  return () => {
+    clearInterval(timer);
+    client.removeChannel(channel);
+  };
+}, [id, session, refresh]);
   async function start(challengeId:string){setBusy(true);setError("");try{await game.startRound(id,challengeId,duration);await refresh();}catch(e:any){setError(e.message);}finally{setBusy(false);}}
   async function reset(){setBusy(true);try{await game.resetRoom(id);await refresh();}catch(e:any){setError(e.message);}finally{setBusy(false);}}
   const joinUrl=`${location.origin}${location.pathname}#/join`;
